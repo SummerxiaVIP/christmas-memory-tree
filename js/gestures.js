@@ -8,8 +8,9 @@ import { CONFIG, STATE } from './config.js';
 import { particleSystem } from './particle.js';
 import { setGestureUI, setStatus, setDebug, setHandPosition, setMode } from './ui.js';
 
-const WASM_PATH = './vendor/mediapipe/wasm';
-const MODEL_PATH = './models/hand_landmarker.task';
+const WASM_PATH = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm';
+const MODEL_PATH =
+    'https://cdn.jsdelivr.net/gh/SummerxiaVIP/christmas-memory-tree@gh-pages/models/hand_landmarker.task';
 const STABLE_FRAMES = 5;
 const MAX_ERRORS = 24;
 
