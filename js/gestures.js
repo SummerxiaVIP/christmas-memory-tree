@@ -8,9 +8,8 @@ import { CONFIG, STATE } from './config.js';
 import { particleSystem } from './particle.js';
 import { setGestureUI, setStatus, setDebug, setHandPosition, setMode } from './ui.js';
 
-const WASM_PATH = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm';
-const MODEL_PATH =
-    'https://cdn.jsdelivr.net/gh/SummerxiaVIP/christmas-memory-tree@gh-pages/models/hand_landmarker.task';
+const WASM_PATH = './vendor/mediapipe/wasm';
+const MODEL_PATH = './models/hand_landmarker.task';
 const STABLE_FRAMES = 5;
 const MAX_ERRORS = 24;
 
@@ -38,6 +37,7 @@ let stableFrames = 0;
 let appliedGesture = null;
 let smoothX = 0.5;
 let smoothY = 0.5;
+let startRunId = 0;
 
 export function isGestureActive() {
     return active;
@@ -54,24 +54,36 @@ export async function toggleGestures() {
 export async function startGestures() {
     if (active || loading) return;
     loading = true;
+    const runId = ++startRunId;
     video = document.getElementById('webcam');
     canvas = document.getElementById('hand-canvas');
     context = canvas?.getContext('2d') ?? null;
+    let cameraOpened = false;
 
-    setGestureUI({ active: false, pill: '准备中', message: '正在加载手势模型…' });
+    setGestureUI({ active: false, pill: '请求权限', message: '请在浏览器提示中允许摄像头' });
 
     try {
-        await ensureLandmarker();
+        // 必须把摄像头请求放在点击后的第一个 await，移动端 Safari 才会保留用户手势授权。
         await openCamera();
+        cameraOpened = true;
         active = true;
+        document.getElementById('camera-placeholder')?.classList.add('is-hidden');
+        video.classList.add('is-visible');
+        setGestureUI({
+            active: true,
+            pill: '加载识别',
+            message: '摄像头已开启，正在加载手势模型…',
+        });
+
+        await ensureLandmarker();
+        if (runId !== startRunId || !active) return;
+
         appliedGesture = null;
         stableGesture = null;
         stableFrames = 0;
         lastVideoTime = -1;
         consecutiveErrors = 0;
 
-        document.getElementById('camera-placeholder')?.classList.add('is-hidden');
-        video.classList.add('is-visible');
         canvas.classList.add('is-visible');
         setGestureUI({
             active: true,
@@ -83,11 +95,14 @@ export async function startGestures() {
         console.warn('[tree] 手势功能不可用', error);
         active = false;
         closeCamera();
-        resetCameraUI('无法开启', '摄像头不可用，可用按钮或 T / S 键控制');
-        setStatus({ pill: '无法开启', message: '鼠标、按钮与键盘操作仍可正常使用' });
+        const message = cameraOpened
+            ? '摄像头已开启，但手势模型加载失败，请刷新后重试'
+            : describeCameraError(error);
+        resetCameraUI('无法开启', message);
+        setStatus({ pill: '无法开启', message });
         window.dispatchEvent(
             new CustomEvent('tree:toast', {
-                detail: { message: '无法开启手势，请允许摄像头权限或检查模型网络' },
+                detail: { message },
             })
         );
     } finally {
@@ -96,6 +111,7 @@ export async function startGestures() {
 }
 
 export function stopGestures() {
+    startRunId += 1;
     active = false;
     cancelAnimationFrame(animationFrame);
     animationFrame = 0;
@@ -134,10 +150,10 @@ async function ensureLandmarker() {
 
 async function openCamera() {
     if (!navigator.mediaDevices?.getUserMedia) {
-        throw new Error('当前浏览器不支持摄像头');
+        throw new DOMException('当前浏览器不支持摄像头', 'NotSupportedError');
     }
 
-    stream = await navigator.mediaDevices.getUserMedia({
+    const preferred = {
         audio: false,
         video: {
             width: { ideal: 640 },
@@ -145,7 +161,17 @@ async function openCamera() {
             frameRate: { ideal: 30, max: 30 },
             facingMode: 'user',
         },
-    });
+    };
+    const fallback = { audio: false, video: { facingMode: 'user' } };
+
+    try {
+        stream = await navigator.mediaDevices.getUserMedia(preferred);
+    } catch (error) {
+        if (error.name !== 'OverconstrainedError' && error.name !== 'ConstraintNotSatisfiedError') {
+            throw error;
+        }
+        stream = await navigator.mediaDevices.getUserMedia(fallback);
+    }
 
     video.srcObject = stream;
     await new Promise((resolve) => {
@@ -153,6 +179,30 @@ async function openCamera() {
         else video.addEventListener('loadeddata', resolve, { once: true });
     });
     await video.play();
+}
+
+function describeCameraError(error) {
+    if (!window.isSecureContext) {
+        return '摄像头需要 HTTPS 安全链接，请从分享地址打开';
+    }
+
+    switch (error?.name) {
+        case 'NotAllowedError':
+        case 'PermissionDeniedError':
+            return '摄像头权限被拒绝；若在微信内，请用 Safari 或 Chrome 打开并允许权限';
+        case 'NotFoundError':
+        case 'DevicesNotFoundError':
+            return '没有检测到摄像头设备';
+        case 'NotReadableError':
+        case 'TrackStartError':
+            return '摄像头被其他应用占用，请关闭会议或相机应用后重试';
+        case 'SecurityError':
+            return '浏览器阻止了摄像头；若在微信内，请点右上角用 Safari 或 Chrome 打开';
+        case 'NotSupportedError':
+            return '当前浏览器不支持摄像头，请使用 Safari、Chrome 或 Edge';
+        default:
+            return error?.message || '摄像头无法开启，请重新授权后重试';
+    }
 }
 
 function predictWebcam() {
