@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>与你，共此圣诞 · 手势照片树</title>
+    <meta name="description" content="一棵可以放入你的照片，并通过手势聚合与散开的 3D 粒子圣诞树。">
+    <meta name="theme-color" content="#03110d">
+    <link rel="stylesheet" href="css/style.css">
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "./vendor/three/three.module.js",
+            "three/addons/": "./vendor/three/addons/",
+            "@mediapipe/tasks-vision": "./vendor/mediapipe/vision_bundle.mjs"
+        }
+    }
+    </script>
+</head>
+<body>
+    <div id="loader" aria-live="polite">
+        <div class="loader-ornament" aria-hidden="true"><span></span></div>
+        <div class="loader-text">正在点亮圣诞树</div>
+        <div class="loader-caption">ASSEMBLING YOUR MEMORIES</div>
+    </div>
+
+    <div id="canvas-container" aria-label="3D 圣诞树画布"></div>
+    <div class="ambient-vignette" aria-hidden="true"></div>
+    <div class="ambient-grain" aria-hidden="true"></div>
+
+    <div id="ui-layer">
+        <header class="topbar">
+            <div class="brand">
+                <div class="brand-mark" aria-hidden="true">
+                    <span></span><span></span><span></span>
+                </div>
+                <div>
+                    <p class="eyebrow">A CHRISTMAS MEMORY</p>
+                    <h1>与你，共此圣诞</h1>
+                    <p class="subtitle">把想珍藏的瞬间，挂进这棵树里</p>
+                </div>
+            </div>
+
+            <div class="top-actions">
+                <button class="action-button action-primary" id="upload-trigger" type="button">
+                    <span class="button-icon">＋</span>
+                    <span>加入照片</span>
+                </button>
+                <button class="action-button" id="save-btn" type="button">
+                    <span class="button-icon">↗</span>
+                    <span>保存画面</span>
+                </button>
+                <button class="icon-button" id="help-btn" type="button" aria-label="查看操作说明">?</button>
+                <input type="file" id="file-input" multiple accept="image/*">
+            </div>
+        </header>
+
+        <aside class="gesture-card" id="gesture-card" aria-label="手势摄像头控制">
+            <div class="card-heading">
+                <div>
+                    <p class="panel-kicker">GESTURE CONTROL</p>
+                    <h2>用手势唤醒星云</h2>
+                </div>
+                <span class="live-dot" id="camera-dot"></span>
+            </div>
+
+            <div class="camera-stage" id="camera-stage">
+                <video id="webcam" autoplay playsinline muted></video>
+                <canvas id="hand-canvas" aria-hidden="true"></canvas>
+                <div class="camera-placeholder" id="camera-placeholder">
+                    <div class="hand-glyph" aria-hidden="true">
+                        <i></i><i></i><i></i><i></i><i></i>
+                    </div>
+                    <span>摄像头未开启</span>
+                    <small>画面只在你的浏览器内处理</small>
+                </div>
+                <div class="camera-corner top-left"></div>
+                <div class="camera-corner top-right"></div>
+                <div class="camera-corner bottom-left"></div>
+                <div class="camera-corner bottom-right"></div>
+                <div class="hand-cursor" id="hand-cursor" aria-hidden="true"></div>
+            </div>
+
+            <div class="gesture-status-row">
+                <span class="status-pill" id="status-pill">等待开启</span>
+                <span id="status-info">开启后，握拳聚合、张手散开</span>
+            </div>
+
+            <button class="gesture-button" id="gesture-toggle" type="button">
+                <span class="camera-symbol" aria-hidden="true"></span>
+                <span id="gesture-button-label">开启手势识别</span>
+            </button>
+
+            <div id="debug-info" aria-hidden="true">手势调试数据</div>
+        </aside>
+
+        <aside class="memory-card" aria-label="照片信息">
+            <div>
+                <p class="panel-kicker">MEMORY ORNAMENTS</p>
+                <strong><span id="photo-count">0</span><span class="photo-total"> / 36</span></strong>
+            </div>
+            <p>选中的照片只留在本机浏览器中</p>
+        </aside>
+
+        <div class="mode-dock" role="group" aria-label="圣诞树形态">
+            <div class="dock-copy">
+                <span>树的形态</span>
+                <strong id="mode-label">聚合圣诞树</strong>
+            </div>
+            <div class="mode-switch">
+                <button class="mode-button is-active" data-mode="TREE" type="button">
+                    <span class="mode-symbol tree-symbol" aria-hidden="true"></span>
+                    <span>合拢</span>
+                    <kbd>T</kbd>
+                </button>
+                <button class="mode-button" data-mode="SCATTER" type="button">
+                    <span class="mode-symbol scatter-symbol" aria-hidden="true"></span>
+                    <span>分开</span>
+                    <kbd>S</kbd>
+                </button>
+            </div>
+        </div>
+
+        <div class="gesture-legend" aria-hidden="true">
+            <span><i class="legend-fist"></i>握拳 · 合拢</span>
+            <span><i class="legend-open"></i>张手 · 分开</span>
+            <span><i class="legend-pinch"></i>捏合 · 看照片</span>
+        </div>
+
+        <div class="corner-hint">拖动旋转 · 滚轮缩放 · H 隐藏界面</div>
+    </div>
+
+    <div id="drop-zone" aria-hidden="true">
+        <div class="drop-card">
+            <div class="drop-icon">＋</div>
+            <strong>把照片放进圣诞树</strong>
+            <span>松开鼠标即可挂上照片</span>
+        </div>
+    </div>
+
+    <div id="onboarding" hidden>
+        <div class="onboarding-card" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
+            <button class="modal-close" id="onboarding-close" type="button" aria-label="关闭">×</button>
+            <p class="eyebrow">HOW TO PLAY</p>
+            <h2 id="onboarding-title">让它成为你的圣诞树</h2>
+            <p class="onboarding-intro">先加入几张照片，再开启手势。整个体验都在浏览器内完成。</p>
+
+            <div class="guide-grid">
+                <div class="guide-item">
+                    <span class="guide-number">01</span>
+                    <div>
+                        <strong>加入照片</strong>
+                        <p>点击“加入照片”，或直接把照片拖进页面。</p>
+                    </div>
+                </div>
+                <div class="guide-item">
+                    <span class="guide-number">02</span>
+                    <div>
+                        <strong>握拳 · 张手</strong>
+                        <p>握拳把星光聚成树，张开手掌让记忆散作星云。</p>
+                    </div>
+                </div>
+                <div class="guide-item">
+                    <span class="guide-number">03</span>
+                    <div>
+                        <strong>捏合 · 看照片</strong>
+                        <p>拇指与食指捏合，随机放大一张树上的照片。</p>
+                    </div>
+                </div>
+            </div>
+
+            <p class="privacy-note">没有摄像头也没关系：底部按钮、T / S 键和鼠标都能完成同样的操作。</p>
+            <button class="start-button" id="onboarding-start" type="button">开始布置圣诞树</button>
+        </div>
+    </div>
+
+    <div id="toast-region" class="toast-region" aria-live="polite"></div>
+
+    <script type="module" src="js/main.js"></script>
+</body>
+</html>
