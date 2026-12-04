@@ -47,6 +47,8 @@ export class Particle {
         this.posTree = new THREE.Vector3();
         this.posScatter = new THREE.Vector3();
         this.baseScale = mesh.scale.x;
+        this.phase = Math.random() * Math.PI * 2;
+        this.orbitPhase = Math.random() * Math.PI * 2;
 
         const speedMult = type === 'PHOTO' ? 0.3 : 2.0;
         this.spinSpeed = new THREE.Vector3(
@@ -99,9 +101,22 @@ export class Particle {
             _invMatrix.copy(mainGroup.matrixWorld).invert();
             target = _tmpTarget.copy(FOCUS_WORLD_POS).applyMatrix4(_invMatrix);
         } else if (mode === 'SCATTER' || mode === 'FOCUS') {
-            target = this.posScatter;
+            target = _tmpTarget.copy(this.posScatter);
+            if (!isFocused) {
+                const orbit = clock.elapsedTime * 0.24 + this.orbitPhase;
+                target.x += Math.sin(orbit) * 0.22;
+                target.y += Math.cos(orbit * 0.73) * 0.12;
+                target.z += Math.cos(orbit) * 0.22;
+            }
         } else {
-            target = this.posTree;
+            target = _tmpTarget.copy(this.posTree);
+            if (this.type !== 'PHOTO' && !this.isDust) {
+                const time = clock.elapsedTime;
+                const sway = 0.055;
+                target.x += Math.sin(time * 0.82 + this.phase) * sway;
+                target.y += Math.cos(time * 0.67 + this.phase * 1.7) * sway * 0.7;
+                target.z += Math.sin(time * 0.58 + this.phase * 0.8) * sway;
+            }
         }
 
         this.mesh.position.lerp(target, damp(isFocused ? 5.0 : 2.0, dt));
@@ -140,6 +155,10 @@ export class Particle {
         }
         if (mode === 'SCATTER' && this.type === 'PHOTO') return this.baseScale * 2.5;
         if (mode === 'FOCUS') return isFocused ? 4.5 : this.baseScale * 0.8;
+        if (mode === 'TREE') {
+            const breathing = 1 + Math.sin(clock.elapsedTime * 0.9 + this.phase) * 0.018;
+            return this.baseScale * breathing;
+        }
         return this.baseScale;
     }
 }
