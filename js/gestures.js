@@ -8,8 +8,27 @@ import { CONFIG, STATE } from './config.js';
 import { particleSystem } from './particle.js';
 import { setGestureUI, setStatus, setDebug, setHandPosition, setMode } from './ui.js';
 
-const WASM_PATH = './vendor/mediapipe/wasm';
-const MODEL_PATH = './models/hand_landmarker.task';
+const IS_LOCAL_RUNTIME = ['localhost', '127.0.0.1', '::1'].includes(location.hostname);
+const WASM_PATHS = IS_LOCAL_RUNTIME
+    ? [
+          './vendor/mediapipe/wasm',
+          'https://fastly.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm',
+          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm',
+      ]
+    : [
+          'https://fastly.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm',
+          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm',
+      ];
+const MODEL_PATHS = IS_LOCAL_RUNTIME
+    ? [
+          './models/hand_landmarker.task',
+          'https://fastly.jsdelivr.net/gh/SummerxiaVIP/christmas-memory-tree@gh-pages/models/hand_landmarker.task',
+          'https://cdn.jsdelivr.net/gh/SummerxiaVIP/christmas-memory-tree@gh-pages/models/hand_landmarker.task',
+      ]
+    : [
+          'https://fastly.jsdelivr.net/gh/SummerxiaVIP/christmas-memory-tree@gh-pages/models/hand_landmarker.task',
+          'https://cdn.jsdelivr.net/gh/SummerxiaVIP/christmas-memory-tree@gh-pages/models/hand_landmarker.task',
+      ];
 const STABLE_FRAMES = 5;
 const MAX_ERRORS = 24;
 
@@ -126,26 +145,49 @@ export function stopGestures() {
 async function ensureLandmarker() {
     if (handLandmarker) return;
 
-    const vision = await FilesetResolver.forVisionTasks(WASM_PATH);
-    const options = {
-        baseOptions: {
-            modelAssetPath: MODEL_PATH,
-            delegate: 'GPU',
-        },
-        runningMode: 'VIDEO',
-        numHands: 1,
-        minHandDetectionConfidence: 0.55,
-        minHandPresenceConfidence: 0.5,
-        minTrackingConfidence: 0.5,
-    };
-
-    try {
-        handLandmarker = await HandLandmarker.createFromOptions(vision, options);
-    } catch (gpuError) {
-        console.warn('[tree] GPU 手势模型初始化失败，尝试 CPU', gpuError);
-        options.baseOptions.delegate = 'CPU';
-        handLandmarker = await HandLandmarker.createFromOptions(vision, options);
+    let vision = null;
+    let visionError = null;
+    for (const wasmPath of WASM_PATHS) {
+        try {
+            vision = await FilesetResolver.forVisionTasks(wasmPath);
+            break;
+        } catch (error) {
+            visionError = error;
+            console.warn('[tree] 手势 WASM 加载失败，尝试备用源', wasmPath, error);
+        }
     }
+    if (!vision) throw visionError || new Error('手势 WASM 加载失败');
+
+    let modelError = null;
+    for (const modelPath of MODEL_PATHS) {
+        const options = {
+            baseOptions: {
+                modelAssetPath: modelPath,
+                delegate: 'GPU',
+            },
+            runningMode: 'VIDEO',
+            numHands: 1,
+            minHandDetectionConfidence: 0.55,
+            minHandPresenceConfidence: 0.5,
+            minTrackingConfidence: 0.5,
+        };
+
+        try {
+            handLandmarker = await HandLandmarker.createFromOptions(vision, options);
+            return;
+        } catch (gpuError) {
+            console.warn('[tree] GPU 手势模型初始化失败，尝试 CPU', gpuError);
+            try {
+                options.baseOptions.delegate = 'CPU';
+                handLandmarker = await HandLandmarker.createFromOptions(vision, options);
+                return;
+            } catch (cpuError) {
+                modelError = cpuError;
+                console.warn('[tree] 手势模型源失败，尝试备用源', modelPath, cpuError);
+            }
+        }
+    }
+    throw modelError || new Error('手势模型加载失败');
 }
 
 async function openCamera() {
