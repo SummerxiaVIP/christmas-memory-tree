@@ -79,8 +79,10 @@ export function initMusic() {
     volumeEl.addEventListener('input', () => {
         volume = Number(volumeEl.value) / 100;
         volumeValueEl.value = volumeEl.value;
+        updateVolumeTrack();
         applyVolume();
     });
+    updateVolumeTrack();
 
     window.addEventListener('keydown', (event) => {
         if (event.target instanceof HTMLInputElement) return;
@@ -326,6 +328,12 @@ async function playAudioFile() {
 function applyVolume() {
     if (masterGain) masterGain.gain.setTargetAtTime(volume, context.currentTime, 0.05);
     if (audioEl) audioEl.volume = volume;
+}
+
+function updateVolumeTrack() {
+    if (!volumeEl) return;
+    const percent = Math.round(volume * 100);
+    volumeEl.style.background = `linear-gradient(90deg, var(--gold) 0 ${percent}%, rgba(255, 255, 255, 0.12) ${percent}%)`;
 }
 
 function setPlayingUI(isPlaying) {
