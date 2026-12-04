@@ -6,7 +6,7 @@
 
 直接访问：
 
-<https://summerxiavip.github.io/christmas-memory-tree/>
+<https://summerxiavip.github.io/christmas-memory-tree/?v=galaxy>
 
 电脑和手机浏览器均可打开，无需安装 Python。点击“开启手势识别”时需要允许摄像头权限。
 
