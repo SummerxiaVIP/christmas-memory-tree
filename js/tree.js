@@ -13,6 +13,7 @@ import { createCaneTexture, createSnowflakeTexture } from './utils.js';
 
 let star = null;
 let trunk = null;
+let treeStructure = null;
 let fairyGarland = null;
 
 export function createTree() {
@@ -51,11 +52,11 @@ export function createTree() {
 
     // 每种装饰物的出现权重，加起来是 1
     const kinds = [
-        { type: 'BOX',          geo: geo.box,    mat: mat.green, weight: 0.40 },
-        { type: 'GOLD_BOX',     geo: geo.box,    mat: mat.gold,  weight: 0.30 },
-        { type: 'GOLD_SPHERE',  geo: geo.sphere, mat: mat.gold,  weight: 0.22 },
-        { type: 'RED',          geo: geo.sphere, mat: mat.red,   weight: 0.05 },
-        { type: 'CANE',         geo: geo.cane,   mat: mat.cane,  weight: 0.03 },
+        { type: 'BOX',          geo: geo.box,    mat: mat.green, weight: 0.38 },
+        { type: 'GOLD_BOX',     geo: geo.box,    mat: mat.gold,  weight: 0.22 },
+        { type: 'GOLD_SPHERE',  geo: geo.sphere, mat: mat.gold,  weight: 0.16 },
+        { type: 'RED',          geo: geo.sphere, mat: mat.red,   weight: 0.20 },
+        { type: 'CANE',         geo: geo.cane,   mat: mat.cane,  weight: 0.04 },
     ];
 
     // InstancedMesh 的容量必须提前确定，所以先掷骰子决定每种各有几个
@@ -69,7 +70,7 @@ export function createTree() {
 
         for (let i = 0; i < total; i++) {
             const holder = new THREE.Object3D();
-            holder.scale.setScalar(0.4 + Math.random() * 0.5);
+            holder.scale.setScalar(0.24 + Math.random() * 0.34);
             holder.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
             particleSystem.push(new Particle(holder, kind.type, false, { mesh: instanced, index: i }));
         }
@@ -77,6 +78,9 @@ export function createTree() {
 
     trunk = createTrunk();
     mainGroup.add(trunk);
+
+    treeStructure = createTreeStructure();
+    mainGroup.add(treeStructure);
 
     fairyGarland = createFairyGarland();
     mainGroup.add(fairyGarland);
@@ -115,17 +119,18 @@ function makeInstancedMesh(geometry, material, count) {
  * 就会看到它的侧面，变成一块没有形状的金片。做成 billboard 之后，
  * 无论树怎么转、用户怎么拖动视角，星星都保持完整的五角形。
  */
-export function updateStar() {
+export function updateStar(audioEnergy = 0) {
     if (!star) return;
 
     star.lookAt(camera.position);
 
     // 轻微的明暗呼吸，让树顶不至于死板
-    const pulse = 1.0 + 0.35 * Math.sin(clock.elapsedTime * 1.6);
+    const pulse =
+        1.0 + 0.35 * Math.sin(clock.elapsedTime * 1.6) + audioEnergy * 0.75;
     star.material.emissiveIntensity = pulse;
     if (fairyGarland) {
         fairyGarland.material.opacity =
-            0.56 + Math.sin(clock.elapsedTime * 1.2) * 0.16;
+            0.56 + Math.sin(clock.elapsedTime * 1.2) * 0.16 + audioEnergy * 0.2;
         fairyGarland.rotation.y += 0.0009;
     }
 }
@@ -139,9 +144,19 @@ export function updateTreeStructure(delta, mode) {
     trunk.materials.forEach((material) => {
         material.opacity += (targetOpacity - material.opacity) * amount;
     });
+    treeStructure.materials.forEach((material) => {
+        if (material.userData.baseOpacity === undefined) {
+            material.userData.baseOpacity = material.opacity;
+        }
+        material.opacity +=
+            (material.userData.baseOpacity * targetOpacity - material.opacity) * amount;
+    });
     trunk.scale.y += (targetScale - trunk.scale.y) * amount;
     trunk.position.y +=
         ((mode === 'TREE' ? 0 : -0.45) - trunk.position.y) * amount;
+    treeStructure.scale.y += (targetScale - treeStructure.scale.y) * amount;
+    treeStructure.position.y +=
+        ((mode === 'TREE' ? 0 : -0.25) - treeStructure.position.y) * amount;
 }
 
 function createStar() {
@@ -260,6 +275,86 @@ function createTrunk() {
     group.traverse((object) => {
         if (object.isMesh) object.renderOrder = 1;
     });
+    return group;
+}
+
+function createTreeStructure() {
+    const group = new THREE.Group();
+    const materials = [];
+    const height = CONFIG.particles.treeHeight;
+    const baseRadius = CONFIG.particles.treeRadius;
+    const levels = 9;
+
+    for (let level = 0; level < levels; level++) {
+        const t = level / (levels - 1);
+        const y = -height * 0.48 + t * height * 0.93;
+        const radius = Math.max(baseRadius * (1 - t) * 0.92, 0.65);
+        const layerHeight = 4.2 - t * 1.2;
+        const geometry = new THREE.ConeGeometry(radius, layerHeight, 32, 1, true);
+        const material = new THREE.MeshStandardMaterial({
+            color: new THREE.Color().setHSL(0.36, 0.48, 0.08 + t * 0.018),
+            roughness: 0.96,
+            metalness: 0,
+            emissive: 0x021b10,
+            emissiveIntensity: 0.32,
+            transparent: true,
+            opacity: 0.48 - t * 0.02,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+            flatShading: true,
+        });
+        material.userData.baseOpacity = material.opacity;
+        materials.push(material);
+        const tier = new THREE.Mesh(geometry, material);
+        tier.position.y = y;
+        tier.rotation.y = level * 0.37;
+        group.add(tier);
+    }
+
+    const tuftCount = CONFIG.activeQuality === 'low' ? 150 : 260;
+    const tuftGeometry = new THREE.ConeGeometry(0.13, 1.35, 5);
+    const tuftMaterial = new THREE.MeshStandardMaterial({
+        color: 0x0b4e32,
+        roughness: 0.94,
+        emissive: 0x032016,
+        emissiveIntensity: 0.38,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+    });
+    tuftMaterial.userData.baseOpacity = 0.72;
+    materials.push(tuftMaterial);
+
+    const tufts = new THREE.InstancedMesh(tuftGeometry, tuftMaterial, tuftCount);
+    const holder = new THREE.Object3D();
+    const up = new THREE.Vector3(0, 1, 0);
+
+    for (let i = 0; i < tuftCount; i++) {
+        const t = Math.pow(Math.random(), 0.72);
+        const y = (t - 0.48) * height;
+        const radius = Math.max(baseRadius * (1 - t) * 0.98, 0.45);
+        const angle = Math.random() * Math.PI * 2;
+        const direction = new THREE.Vector3(
+            Math.cos(angle),
+            -0.36 - Math.random() * 0.24,
+            Math.sin(angle)
+        ).normalize();
+        holder.position.set(
+            Math.cos(angle) * radius * 0.92,
+            y,
+            Math.sin(angle) * radius * 0.92
+        );
+        holder.quaternion.setFromUnitVectors(up, direction);
+        const scale = 0.68 + Math.random() * 0.55;
+        holder.scale.setScalar(scale);
+        holder.updateMatrix();
+        tufts.setMatrixAt(i, holder.matrix);
+    }
+    tufts.instanceMatrix.needsUpdate = true;
+    tufts.frustumCulled = false;
+    group.add(tufts);
+
+    group.materials = materials;
     return group;
 }
 
