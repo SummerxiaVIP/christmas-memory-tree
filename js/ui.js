@@ -4,7 +4,7 @@
  */
 import { STATE } from './config.js';
 import { handleImageFiles } from './photos.js';
-import { createMomentImage, downloadDataUrl } from './capture.js';
+import { createMomentImage, createStoryPoster, downloadDataUrl } from './capture.js';
 import { isDemoMode } from './demo.js';
 
 const ONBOARD_KEY = 'christmas-photo-tree:onboarded-v2';
@@ -47,6 +47,7 @@ export function initUI() {
     document.getElementById('save-btn').addEventListener('click', onSave);
     document.getElementById('letter-close').addEventListener('click', closeLetter);
     document.getElementById('letter-download').addEventListener('click', onDownloadLetter);
+    document.getElementById('letter-story-download').addEventListener('click', onDownloadStory);
     document.getElementById('letter-raw-download').addEventListener('click', onDownloadRaw);
     letterModal.addEventListener('click', (event) => {
         if (event.target === letterModal) closeLetter();
@@ -157,6 +158,18 @@ async function onDownloadRaw() {
     } catch (error) {
         console.error('[tree] 保存原图失败', error);
         showToast('保存失败，请稍后重试');
+    }
+}
+
+async function onDownloadStory() {
+    try {
+        const dataUrl = await createStoryPoster();
+        const stamp = new Date().toISOString().slice(0, 10);
+        const ok = downloadDataUrl(dataUrl, `冬日来信-竖版-${stamp}.png`);
+        showToast(ok ? '竖版冬日来信已保存' : '浏览器阻止了下载，请长按图片保存');
+    } catch (error) {
+        console.error('[tree] 保存竖版海报失败', error);
+        showToast('竖版海报生成失败，请稍后重试');
     }
 }
 
