@@ -9,9 +9,11 @@ import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { mainGroup, camera, clock } from './scene.js';
 import { Particle, particleSystem, registerInstancedMesh } from './particle.js';
-import { createCaneTexture } from './utils.js';
+import { createCaneTexture, createSnowflakeTexture } from './utils.js';
 
 let star = null;
+let trunk = null;
+let fairyGarland = null;
 
 export function createTree() {
     const caneCurve = new THREE.CatmullRomCurve3([
@@ -73,6 +75,12 @@ export function createTree() {
         }
     });
 
+    trunk = createTrunk();
+    mainGroup.add(trunk);
+
+    fairyGarland = createFairyGarland();
+    mainGroup.add(fairyGarland);
+
     star = createStar();
     mainGroup.add(star);
 }
@@ -115,6 +123,25 @@ export function updateStar() {
     // 轻微的明暗呼吸，让树顶不至于死板
     const pulse = 1.0 + 0.35 * Math.sin(clock.elapsedTime * 1.6);
     star.material.emissiveIntensity = pulse;
+    if (fairyGarland) {
+        fairyGarland.material.opacity =
+            0.56 + Math.sin(clock.elapsedTime * 1.2) * 0.16;
+        fairyGarland.rotation.y += 0.0009;
+    }
+}
+
+export function updateTreeStructure(delta, mode) {
+    if (!trunk) return;
+    const targetOpacity = mode === 'TREE' ? 1 : 0.24;
+    const targetScale = mode === 'TREE' ? 1 : 0.88;
+    const amount = Math.min(1, delta * 3.2);
+
+    trunk.materials.forEach((material) => {
+        material.opacity += (targetOpacity - material.opacity) * amount;
+    });
+    trunk.scale.y += (targetScale - trunk.scale.y) * amount;
+    trunk.position.y +=
+        ((mode === 'TREE' ? 0 : -0.45) - trunk.position.y) * amount;
 }
 
 function createStar() {
@@ -151,6 +178,121 @@ function createStar() {
     const star = new THREE.Mesh(geometry, material);
     star.position.set(0, CONFIG.particles.treeHeight / 2 + 0.58, 0);
     return star;
+}
+
+function createTrunk() {
+    const group = new THREE.Group();
+    const bark = new THREE.MeshStandardMaterial({
+        color: 0x5a301b,
+        roughness: 0.94,
+        metalness: 0,
+        emissive: 0x210c05,
+        emissiveIntensity: 0.34,
+        transparent: true,
+        opacity: 1,
+    });
+    const barkLight = new THREE.MeshStandardMaterial({
+        color: 0x6a3a20,
+        roughness: 0.88,
+        emissive: 0x1d0b04,
+        emissiveIntensity: 0.2,
+        transparent: true,
+        opacity: 1,
+    });
+    const snow = new THREE.MeshStandardMaterial({
+        color: 0xe8f3ef,
+        roughness: 0.75,
+        emissive: 0x7b9990,
+        emissiveIntensity: 0.12,
+        transparent: true,
+        opacity: 0.92,
+    });
+
+    const main = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.82, 1.26, 3.15, 14, 4),
+        bark
+    );
+    main.position.y = -13.1;
+    group.add(main);
+
+    for (let i = 0; i < 4; i++) {
+        const ring = new THREE.Mesh(
+            new THREE.TorusGeometry(0.88 + i * 0.09, 0.025, 6, 24),
+            barkLight
+        );
+        ring.position.y = -12.2 - i * 0.62;
+        ring.rotation.x = Math.PI / 2;
+        group.add(ring);
+    }
+
+    const up = new THREE.Vector3(0, 1, 0);
+    for (let i = 0; i < 7; i++) {
+        const angle = (i / 7) * Math.PI * 2 + 0.3;
+        const direction = new THREE.Vector3(
+            Math.cos(angle),
+            -0.22,
+            Math.sin(angle)
+        ).normalize();
+        const root = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.12, 0.35, 2.2, 7),
+            i % 2 ? barkLight : bark
+        );
+        root.quaternion.setFromUnitVectors(up, direction);
+        root.position.copy(direction).multiplyScalar(0.72);
+        root.position.y = -14.25;
+        group.add(root);
+    }
+
+    const snowMound = new THREE.Mesh(
+        new THREE.SphereGeometry(2.45, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+        snow
+    );
+    snowMound.scale.set(1, 0.28, 1);
+    snowMound.position.y = -14.35;
+    group.add(snowMound);
+
+    const warmLight = new THREE.PointLight(0xff9a48, 3.6, 8, 2);
+    warmLight.position.set(0, -12.7, 2.2);
+    group.add(warmLight);
+
+    group.position.y = 0;
+    group.materials = [bark, barkLight, snow];
+    group.traverse((object) => {
+        if (object.isMesh) object.renderOrder = 1;
+    });
+    return group;
+}
+
+function createFairyGarland() {
+    const count = CONFIG.activeQuality === 'low' ? 130 : 260;
+    const positions = new Float32Array(count * 3);
+    const height = CONFIG.particles.treeHeight;
+
+    for (let i = 0; i < count; i++) {
+        const t = i / (count - 1);
+        const y = t * height * 0.94 - height * 0.47;
+        const radius = Math.max(CONFIG.particles.treeRadius * (1 - t) * 1.01, 0.26);
+        const angle = t * Math.PI * 13 + (i % 2) * 0.16;
+        positions[i * 3] = Math.cos(angle) * radius;
+        positions[i * 3 + 1] = y;
+        positions[i * 3 + 2] = Math.sin(angle) * radius;
+    }
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const material = new THREE.PointsMaterial({
+        color: 0xffe8a5,
+        size: CONFIG.activeQuality === 'low' ? 0.35 : 0.42,
+        map: createSnowflakeTexture(),
+        transparent: true,
+        opacity: 0.62,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        sizeAttenuation: true,
+    });
+    const points = new THREE.Points(geometry, material);
+    points.frustumCulled = false;
+    return points;
 }
 
 /** 悬浮的金色尘埃，只在「散开」状态下可见。 */
