@@ -4,7 +4,7 @@
  */
 import { STATE } from './config.js';
 import { handleImageFiles } from './photos.js';
-import { saveImage } from './capture.js';
+import { createMomentImage, downloadDataUrl } from './capture.js';
 import { isDemoMode } from './demo.js';
 
 const ONBOARD_KEY = 'christmas-photo-tree:onboarded-v2';
@@ -17,6 +17,9 @@ let cameraDot = null;
 let gestureButton = null;
 let gestureButtonLabel = null;
 let gestureToggleHandler = null;
+let letterModal = null;
+let letterImage = null;
+let letterStatus = null;
 
 const MODE_COPY = {
     TREE: '聚合圣诞树',
@@ -33,12 +36,21 @@ export function initUI() {
     cameraDot = document.getElementById('camera-dot');
     gestureButton = document.getElementById('gesture-toggle');
     gestureButtonLabel = document.getElementById('gesture-button-label');
+    letterModal = document.getElementById('letter-modal');
+    letterImage = document.getElementById('letter-image');
+    letterStatus = document.getElementById('letter-status-text');
 
     document.getElementById('upload-trigger').addEventListener('click', () => {
         document.getElementById('file-input').click();
     });
     document.getElementById('file-input').addEventListener('change', onFileInput);
     document.getElementById('save-btn').addEventListener('click', onSave);
+    document.getElementById('letter-close').addEventListener('click', closeLetter);
+    document.getElementById('letter-download').addEventListener('click', onDownloadLetter);
+    document.getElementById('letter-raw-download').addEventListener('click', onDownloadRaw);
+    letterModal.addEventListener('click', (event) => {
+        if (event.target === letterModal) closeLetter();
+    });
     document.getElementById('help-btn').addEventListener('click', () => showOnboarding(true));
     document.getElementById('onboarding-close').addEventListener('click', () => showOnboarding(false));
     document.getElementById('onboarding-start').addEventListener('click', () => showOnboarding(false));
@@ -92,16 +104,24 @@ async function onSave(event) {
 
     const original = label.textContent;
     button.disabled = true;
-    label.textContent = '正在保存';
+    label.textContent = '正在封存';
 
     try {
-        const ok = await saveImage();
-        label.textContent = ok ? '已保存' : '请重试';
-        showToast(ok ? '画面已保存为 PNG' : '浏览器阻止了下载，请重试');
+        const dataUrl = await createMomentImage(true);
+        letterImage.src = dataUrl;
+        const today = new Intl.DateTimeFormat('zh-CN', {
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric',
+        }).format(new Date());
+        letterStatus.textContent = `${today} · 把此刻寄给未来的自己`;
+        letterModal.hidden = false;
+        document.body.classList.add('letter-open');
+        label.textContent = '来信已展开';
     } catch (error) {
-        console.error('[tree] 保存画面失败', error);
-        label.textContent = '保存失败';
-        showToast('保存失败，请稍后重试');
+        console.error('[tree] 生成冬日来信失败', error);
+        label.textContent = '生成失败';
+        showToast('冬日来信生成失败，请稍后重试');
     }
 
     setTimeout(() => {
@@ -110,12 +130,46 @@ async function onSave(event) {
     }, 1600);
 }
 
+function closeLetter() {
+    if (!letterModal) return;
+    letterModal.hidden = true;
+    document.body.classList.remove('letter-open');
+}
+
+async function onDownloadLetter() {
+    try {
+        if (!letterImage?.src) await onSave({ currentTarget: document.getElementById('save-btn') });
+        const stamp = new Date().toISOString().slice(0, 10);
+        const ok = downloadDataUrl(letterImage.src, `冬日来信-${stamp}.png`);
+        showToast(ok ? '冬日来信已保存' : '浏览器阻止了下载，请长按图片保存');
+    } catch (error) {
+        console.error('[tree] 保存冬日来信失败', error);
+        showToast('保存失败，请稍后重试');
+    }
+}
+
+async function onDownloadRaw() {
+    try {
+        const dataUrl = await createMomentImage(false);
+        const stamp = new Date().toISOString().slice(0, 10);
+        const ok = downloadDataUrl(dataUrl, `圣诞树原图-${stamp}.png`);
+        showToast(ok ? '原图已保存' : '浏览器阻止了下载，请长按图片保存');
+    } catch (error) {
+        console.error('[tree] 保存原图失败', error);
+        showToast('保存失败，请稍后重试');
+    }
+}
+
 function onKeyDown(event) {
     if (event.target instanceof HTMLInputElement) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     if (isDemoMode()) return;
 
     if (event.key === 'Escape') {
+        if (!letterModal.hidden) {
+            closeLetter();
+            return;
+        }
         showOnboarding(false);
         return;
     }
