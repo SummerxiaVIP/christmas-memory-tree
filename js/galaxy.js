@@ -64,7 +64,7 @@ export function initGalaxy() {
     );
 }
 
-export function updateGalaxy(delta, elapsed) {
+export function updateGalaxy(delta, elapsed, audioEnergy = 0) {
     if (!skyDome) return;
 
     pointerX += (targetPointerX - pointerX) * Math.min(1, delta * 1.8);
@@ -81,6 +81,7 @@ export function updateGalaxy(delta, elapsed) {
 
     if (twinkleField) {
         twinkleField.material.uniforms.uTime.value = elapsed;
+        twinkleField.material.uniforms.uEnergy.value = audioEnergy;
         twinkleField.rotation.y += delta * 0.0035;
         twinkleField.rotation.x = pointerY * 0.018;
     }
@@ -92,7 +93,8 @@ export function updateGalaxy(delta, elapsed) {
     }
 
     if (galaxyDust) {
-        galaxyDust.material.opacity = 0.62 + Math.sin(elapsed * 0.45) * 0.1;
+        galaxyDust.material.opacity =
+            0.62 + Math.sin(elapsed * 0.45) * 0.1 + audioEnergy * 0.18;
     }
 
     nebulas.forEach((nebula, index) => {
@@ -267,10 +269,12 @@ function createTwinkleField(count) {
         uniforms: {
             uTime: { value: 0 },
             uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+            uEnergy: { value: 0 },
         },
         vertexShader: `
             uniform float uTime;
             uniform float uPixelRatio;
+            uniform float uEnergy;
             attribute vec3 aColor;
             attribute float aSize;
             attribute float aPhase;
@@ -279,6 +283,7 @@ function createTwinkleField(count) {
             void main() {
                 vColor = aColor;
                 float pulse = 0.58 + 0.42 * sin(uTime * 1.7 + aPhase);
+                pulse = min(1.35, pulse + uEnergy * 0.5);
                 vTwinkle = pulse;
                 vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
                 gl_PointSize = aSize * uPixelRatio * (0.7 + pulse * 0.75);
