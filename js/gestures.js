@@ -4,8 +4,10 @@
  * 摄像头按需开启；模型或权限失败时，页面其余交互继续正常工作。
  */
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
+import * as THREE from 'three';
 import { CONFIG, STATE } from './config.js';
 import { particleSystem } from './particle.js';
+import { camera } from './scene.js';
 import { setGestureUI, setStatus, setDebug, setHandPosition, setMode } from './ui.js';
 
 const IS_LOCAL_RUNTIME = ['localhost', '127.0.0.1', '::1'].includes(location.hostname);
@@ -57,6 +59,7 @@ let appliedGesture = null;
 let smoothX = 0.5;
 let smoothY = 0.5;
 let startRunId = 0;
+let modeBeforePinch = null;
 
 export function isGestureActive() {
     return active;
@@ -273,6 +276,10 @@ function processGestures(result) {
         STATE.hand.detected = false;
         stableGesture = null;
         stableFrames = 0;
+        if (modeBeforePinch !== null) {
+            setMode(modeBeforePinch);
+            modeBeforePinch = null;
+        }
         clearSkeleton();
         setHandPosition(0.5, 0.5, false);
         setGestureUI({
@@ -341,7 +348,7 @@ function updateGestureState(gesture) {
     const labels = {
         FIST: ['握拳', '握拳 · 合拢成圣诞树'],
         OPEN: ['张手', '张手 · 记忆散成星云'],
-        PINCH: ['捏合', '捏合 · 正在靠近一张照片'],
+        PINCH: ['捏合', '捏合 · 抓取手指对准的照片'],
         NEUTRAL: ['已识别', '手掌已识别，握拳或张开手掌'],
     };
     const label = labels[gesture] ?? labels.NEUTRAL;
@@ -351,20 +358,84 @@ function updateGestureState(gesture) {
     appliedGesture = gesture;
 
     if (gesture === 'FIST') {
+        modeBeforePinch = null;
         setMode('TREE');
     } else if (gesture === 'OPEN') {
+        modeBeforePinch = null;
         setMode('SCATTER');
     } else if (gesture === 'PINCH') {
-        focusRandomPhoto();
+        if (modeBeforePinch === null) modeBeforePinch = STATE.mode;
+        grabNearestPhoto();
+    } else if (gesture === 'NEUTRAL' && modeBeforePinch !== null) {
+        setMode(modeBeforePinch);
+        modeBeforePinch = null;
+        setGestureUI({
+            active: true,
+            pill: '释放',
+            message: '照片已放回圣诞树',
+        });
     }
 }
 
-function focusRandomPhoto() {
+function grabNearestPhoto() {
     const photos = particleSystem.filter((particle) => particle.type === 'PHOTO');
-    if (!photos.length) return;
+    if (!photos.length) return false;
+
+    const screenX = 0.5 - STATE.hand.x * 0.5;
+    const screenY = 0.5 + STATE.hand.y * 0.5;
+    const pointer = new THREE.Vector2(screenX * 2 - 1, -(screenY * 2 - 1));
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(pointer, camera);
+
+    const roots = new Set(photos.map((particle) => particle.mesh));
+    const intersections = raycaster.intersectObjects([...roots], true);
+    let selected = null;
+
+    if (intersections.length) {
+        let node = intersections[0].object;
+        while (node && !selected) {
+            selected = photos.find((particle) => particle.mesh === node) || null;
+            node = node.parent;
+        }
+    }
+
+    if (!selected) {
+        let bestDistance = 0.38;
+        const projected = new THREE.Vector3();
+        photos.forEach((particle) => {
+            particle.mesh.getWorldPosition(projected);
+            projected.project(camera);
+            const photoX = (projected.x + 1) * 0.5;
+            const photoY = (1 - projected.y) * 0.5;
+            const distance = Math.hypot(photoX - screenX, photoY - screenY);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                selected = particle;
+            }
+        });
+    }
+
+    if (!selected) {
+        setGestureUI({
+            active: true,
+            pill: '未抓取',
+            message: '捏合时对准一张树上的照片',
+        });
+        return false;
+    }
+
     STATE.mode = 'FOCUS';
-    STATE.focusTarget = photos[Math.floor(Math.random() * photos.length)].mesh;
+    STATE.focusTarget = selected.mesh;
     setMode('FOCUS');
+    setGestureUI({
+        active: true,
+        pill: '已抓住',
+        message: '照片已靠近 · 松开手指放回',
+    });
+    window.dispatchEvent(
+        new CustomEvent('tree:toast', { detail: { message: '已抓取一张照片' } })
+    );
+    return true;
 }
 
 function drawSkeleton(landmarks) {
