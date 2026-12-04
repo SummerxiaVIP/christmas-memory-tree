@@ -991,6 +991,222 @@ input[type="file"] {
     line-height: 1.65;
 }
 
+#invite-letter {
+    position: fixed;
+    inset: 0;
+    z-index: 175;
+    display: grid;
+    place-items: center;
+    padding: 28px;
+    overflow-y: auto;
+    background:
+        radial-gradient(ellipse at 28% 28%, rgba(33, 118, 112, 0.2), transparent 40%),
+        radial-gradient(ellipse at 72% 32%, rgba(86, 47, 115, 0.2), transparent 43%),
+        radial-gradient(circle at 50% 50%, rgba(4, 20, 21, 0.38), rgba(1, 7, 8, 0.95));
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    transition: opacity 700ms ease, visibility 700ms ease;
+}
+
+#invite-letter.is-leaving {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.invite-stars {
+    position: absolute;
+    inset: 0;
+    opacity: 0.62;
+    background-image:
+        radial-gradient(circle, rgba(255, 241, 192, 0.75) 0 1px, transparent 1.6px),
+        radial-gradient(circle, rgba(151, 217, 244, 0.7) 0 1px, transparent 1.5px);
+    background-size: 83px 91px, 127px 139px;
+    background-position: 12px 18px, 54px 73px;
+    mask-image: linear-gradient(to bottom, #000, transparent 88%);
+    pointer-events: none;
+}
+
+.invite-envelope {
+    position: relative;
+    width: min(620px, calc(100vw - 36px));
+    min-height: 590px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    perspective: 1200px;
+}
+
+.invite-envelope::before {
+    content: "";
+    position: absolute;
+    inset: 155px 0 30px;
+    border: 1px solid rgba(231, 197, 119, 0.4);
+    border-radius: 7px;
+    background:
+        linear-gradient(135deg, rgba(49, 107, 79, 0.22), transparent 45%),
+        linear-gradient(145deg, #153e2d, #071d15 78%);
+    box-shadow: 0 45px 120px rgba(0, 0, 0, 0.67);
+}
+
+.invite-flap {
+    position: absolute;
+    z-index: 1;
+    left: 0;
+    right: 0;
+    bottom: 30px;
+    height: 190px;
+    border: 1px solid rgba(231, 197, 119, 0.22);
+    border-radius: 0 0 7px 7px;
+    background:
+        linear-gradient(145deg, rgba(21, 64, 46, 0.98), rgba(5, 25, 17, 0.99));
+    clip-path: polygon(0 0, 50% 50%, 100% 0, 100% 100%, 0 100%);
+    transform-origin: top center;
+    transition: transform 850ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.invite-envelope.is-opening .invite-flap {
+    transform: rotateX(178deg);
+}
+
+.invite-card {
+    position: relative;
+    z-index: 2;
+    width: 84%;
+    margin-top: 3px;
+    padding: 34px 38px 92px;
+    border: 1px solid rgba(100, 75, 38, 0.28);
+    border-radius: 2px;
+    color: #322616;
+    background:
+        linear-gradient(rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0)),
+        repeating-linear-gradient(0deg, transparent 0 27px, rgba(100, 75, 38, 0.035) 27px 28px),
+        #f3ead3;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.38);
+    transition: transform 850ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 650ms ease;
+}
+
+.invite-envelope.is-opening .invite-card {
+    transform: translateY(-38px) scale(1.015);
+}
+
+.invite-kicker {
+    margin: 0 0 24px;
+    color: rgba(56, 84, 67, 0.68);
+    font-family: "SFMono-Regular", Consolas, monospace;
+    font-size: 8px;
+    letter-spacing: 0.28em;
+}
+
+.invite-to {
+    margin: 0;
+    color: #8d3a32;
+    font-size: 12px;
+    letter-spacing: 0.18em;
+}
+
+.invite-card h2 {
+    margin: 6px 0 20px;
+    color: #382817;
+    font-size: clamp(38px, 7vw, 58px);
+    font-weight: 400;
+    letter-spacing: 0.14em;
+}
+
+.invite-copy {
+    margin: 0;
+    color: rgba(56, 44, 25, 0.72);
+    font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    font-size: 12px;
+    line-height: 2;
+}
+
+.invite-sign {
+    margin: 28px 0 0;
+    color: #9c3531;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 17px;
+    font-style: italic;
+    text-align: right;
+}
+
+.invite-pocket {
+    position: absolute;
+    z-index: 3;
+    left: 0;
+    right: 0;
+    bottom: 30px;
+    height: 168px;
+    border: 1px solid rgba(231, 197, 119, 0.3);
+    border-radius: 0 0 7px 7px;
+    background:
+        linear-gradient(150deg, rgba(24, 70, 51, 0.99), rgba(5, 24, 17, 0.99));
+    clip-path: polygon(0 12%, 50% 60%, 100% 12%, 100% 100%, 0 100%);
+    pointer-events: none;
+}
+
+.invite-seal {
+    position: absolute;
+    z-index: 5;
+    left: 50%;
+    bottom: 72px;
+    width: 78px;
+    height: 78px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    border: 1px solid rgba(255, 231, 160, 0.65);
+    border-radius: 50%;
+    color: #2a1d07;
+    background: radial-gradient(circle at 34% 26%, #fff1bc, #d2a642 58%, #8a6423);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4), 0 0 24px rgba(231, 197, 119, 0.2);
+    cursor: pointer;
+    transform: translateX(-50%) rotate(-5deg);
+    transition: transform 220ms ease, box-shadow 220ms ease;
+}
+
+.invite-seal:hover {
+    transform: translateX(-50%) rotate(0) scale(1.06);
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45), 0 0 32px rgba(255, 226, 144, 0.35);
+}
+
+.invite-seal span {
+    font-size: 22px;
+    line-height: 1;
+}
+
+.invite-seal small {
+    font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    font-size: 7px;
+    letter-spacing: 0.08em;
+}
+
+.invite-footer {
+    position: absolute;
+    left: 50%;
+    bottom: 18px;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 18px;
+    white-space: nowrap;
+}
+
+.invite-footer button {
+    padding: 5px;
+    border: 0;
+    background: transparent;
+    color: rgba(236, 230, 209, 0.46);
+    font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    font-size: 9px;
+    cursor: pointer;
+}
+
+.invite-footer button:hover {
+    color: var(--gold-bright);
+}
+
 #letter-modal {
     position: fixed;
     inset: 0;
@@ -1771,6 +1987,59 @@ body.letter-open #ui-layer {
     .toast-region {
         top: 92px;
         width: calc(100vw - 34px);
+    }
+
+    #invite-letter {
+        padding: 14px;
+    }
+
+    .invite-envelope {
+        width: calc(100vw - 28px);
+        min-height: 540px;
+    }
+
+    .invite-envelope::before {
+        inset: 135px 0 22px;
+    }
+
+    .invite-card {
+        width: 92%;
+        padding: 25px 21px 76px;
+    }
+
+    .invite-kicker {
+        margin-bottom: 18px;
+        font-size: 7px;
+    }
+
+    .invite-card h2 {
+        margin-bottom: 14px;
+        font-size: 37px;
+    }
+
+    .invite-copy {
+        font-size: 10px;
+        line-height: 1.8;
+    }
+
+    .invite-sign {
+        margin-top: 19px;
+    }
+
+    .invite-flap,
+    .invite-pocket {
+        bottom: 22px;
+    }
+
+    .invite-seal {
+        bottom: 60px;
+        width: 70px;
+        height: 70px;
+    }
+
+    .invite-footer {
+        bottom: 8px;
+        gap: 11px;
     }
 
     #letter-modal {

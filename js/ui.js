@@ -20,6 +20,8 @@ let gestureToggleHandler = null;
 let letterModal = null;
 let letterImage = null;
 let letterStatus = null;
+let inviteLetter = null;
+let inviteEnvelope = null;
 
 const MODE_COPY = {
     TREE: '聚合圣诞树',
@@ -39,6 +41,8 @@ export function initUI() {
     letterModal = document.getElementById('letter-modal');
     letterImage = document.getElementById('letter-image');
     letterStatus = document.getElementById('letter-status-text');
+    inviteLetter = document.getElementById('invite-letter');
+    inviteEnvelope = document.getElementById('invite-envelope');
 
     document.getElementById('upload-trigger').addEventListener('click', () => {
         document.getElementById('file-input').click();
@@ -66,6 +70,9 @@ export function initUI() {
     gestureButton.addEventListener('click', () => {
         gestureToggleHandler?.();
     });
+    document.getElementById('invite-open').addEventListener('click', openInvite);
+    document.getElementById('invite-skip').addEventListener('click', () => closeInvite());
+    document.getElementById('invite-copy-link').addEventListener('click', copyInviteLink);
 
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('tree:photo-count', (event) => {
@@ -83,8 +90,25 @@ export function initUI() {
     } catch {
         hasSeen = false;
     }
-    const skipOnboarding = new URLSearchParams(location.search).get('guide') === '0';
-    if (!isDemoMode() && !hasSeen && !skipOnboarding) showOnboarding(true);
+    const params = new URLSearchParams(location.search);
+    const skipOnboarding = params.get('guide') === '0';
+    const skipInvite = params.get('letter') === '0' || isDemoMode();
+    const shouldShowOnboarding = !isDemoMode() && !hasSeen && !skipOnboarding;
+
+    let inviteSeenThisSession = false;
+    try {
+        inviteSeenThisSession = sessionStorage.getItem('winter-letter-invite') === '1';
+    } catch {
+        inviteSeenThisSession = false;
+    }
+
+    if (skipInvite || inviteSeenThisSession) {
+        inviteLetter.hidden = true;
+        if (shouldShowOnboarding) showOnboarding(true);
+    } else {
+        inviteLetter.hidden = false;
+        inviteLetter.dataset.showOnboarding = shouldShowOnboarding ? '1' : '0';
+    }
 }
 
 /** 由 main.js 注入摄像头的开启 / 关闭动作，避免 UI 与识别模块互相循环依赖。 */
@@ -135,6 +159,48 @@ function closeLetter() {
     if (!letterModal) return;
     letterModal.hidden = true;
     document.body.classList.remove('letter-open');
+}
+
+function openInvite() {
+    if (!inviteLetter || !inviteEnvelope) return;
+    inviteEnvelope.classList.add('is-opening');
+    markInviteSeen();
+    setTimeout(() => {
+        inviteLetter.classList.add('is-leaving');
+        if (inviteLetter.dataset.showOnboarding === '1') showOnboarding(true);
+    }, 760);
+    setTimeout(() => {
+        inviteLetter.hidden = true;
+    }, 1500);
+}
+
+function closeInvite() {
+    if (!inviteLetter) return;
+    markInviteSeen();
+    inviteLetter.classList.add('is-leaving');
+    if (inviteLetter.dataset.showOnboarding === '1') showOnboarding(true);
+    setTimeout(() => {
+        inviteLetter.hidden = true;
+    }, 720);
+}
+
+function markInviteSeen() {
+    try {
+        sessionStorage.setItem('winter-letter-invite', '1');
+    } catch {
+        // 隐私模式不影响正常进入。
+    }
+}
+
+async function copyInviteLink() {
+    const button = document.getElementById('invite-copy-link');
+    const link = `${location.origin}${location.pathname}`;
+    try {
+        await navigator.clipboard.writeText(link);
+        button.textContent = '链接已复制';
+    } catch {
+        button.textContent = '请手动复制地址栏链接';
+    }
 }
 
 async function onDownloadLetter() {
