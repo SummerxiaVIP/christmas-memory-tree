@@ -293,6 +293,13 @@ async function handleAudioFile(event) {
     event.target.value = '';
     if (!file) return;
 
+    if (isUnsupportedAiff(file)) {
+        showToast('AIFF 格式当前浏览器无法播放，请改用 MP3 或 M4A 文件');
+        if (titleEl) titleEl.textContent = '请选择兼容格式';
+        if (descriptionEl) descriptionEl.textContent = '推荐 MP3 / M4A · 浏览器不支持 AIFF';
+        return;
+    }
+
     if (audioUrl) URL.revokeObjectURL(audioUrl);
     audioUrl = URL.createObjectURL(file);
     audioEl.src = audioUrl;
@@ -311,6 +318,14 @@ async function handleAudioFile(event) {
         console.warn('[tree] 音频无法播放', error);
         showToast('无法播放这个音频文件，请换 MP3 或 M4A 格式');
     }
+}
+
+function isUnsupportedAiff(file) {
+    const isAiff =
+        /\.(aiff?|aifc)$/i.test(file.name || '') ||
+        /audio\/(x-)?aiff?/i.test(file.type || '');
+    if (!isAiff) return false;
+    return !audioEl.canPlayType('audio/aiff') && !audioEl.canPlayType('audio/x-aiff');
 }
 
 async function playAudioFile() {
