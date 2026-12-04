@@ -9,6 +9,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 import { CONFIG, STATE } from './config.js';
@@ -22,6 +24,9 @@ export let controls;
 export let mainGroup;
 
 export const clock = new THREE.Clock();
+let gradePass = null;
+let bokehPass = null;
+let bloomPassRef = null;
 
 export function initScene() {
     const container = document.getElementById('canvas-container');
@@ -36,8 +41,8 @@ export function initScene() {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, CONFIG.render.pixelRatio));
-    renderer.toneMapping = THREE.ReinhardToneMapping;
-    renderer.toneMappingExposure = 2.2;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.18;
     container.appendChild(renderer.domElement);
 
     mainGroup = new THREE.Group();
@@ -106,15 +111,92 @@ function setupPostProcessing() {
     // 所以低配档是靠降 pixelRatio 和粒子数来省，而不是砍掉辉光。
     const bloomPass = new UnrealBloomPass(
         new THREE.Vector2(window.innerWidth, window.innerHeight),
-        1.5, 0.4, 0.85
+        0.72, 0.46, 0.82
     );
-    bloomPass.threshold = 0.65;
-    bloomPass.strength = 0.5;
-    bloomPass.radius = 0.4;
+    bloomPass.threshold = 0.82;
+    bloomPass.strength = 0.68;
+    bloomPass.radius = 0.46;
+    bloomPassRef = bloomPass;
 
     composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
+
+    if (CONFIG.activeQuality !== 'low') {
+        bokehPass = new BokehPass(scene, camera, {
+            focus: 44,
+            aperture: CONFIG.activeQuality === 'high' ? 0.00013 : 0.00009,
+            maxblur: CONFIG.activeQuality === 'high' ? 0.007 : 0.0055,
+        });
+        composer.addPass(bokehPass);
+    }
+
     composer.addPass(bloomPass);
+    gradePass = new ShaderPass(CINEMATIC_GRADE_SHADER);
+    gradePass.material.uniforms.uResolution.value.set(
+        window.innerWidth,
+        window.innerHeight
+    );
+    composer.addPass(gradePass);
+}
+
+const CINEMATIC_GRADE_SHADER = {
+    uniforms: {
+        tDiffuse: { value: null },
+        uTime: { value: 0 },
+        uResolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
+    },
+    vertexShader: `
+        varying vec2 vUv;
+        void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+    `,
+    fragmentShader: `
+        uniform sampler2D tDiffuse;
+        uniform float uTime;
+        uniform vec2 uResolution;
+        varying vec2 vUv;
+
+        float hash(vec2 p) {
+            p = fract(p * vec2(123.34, 456.21));
+            p += dot(p, p + 45.32);
+            return fract(p.x * p.y);
+        }
+
+        void main() {
+            vec2 center = vUv - vec2(0.5);
+            float aberration = 0.0008 + length(center) * 0.0012;
+            vec3 color;
+            color.r = texture2D(tDiffuse, vUv + center * aberration).r;
+            color.g = texture2D(tDiffuse, vUv).g;
+            color.b = texture2D(tDiffuse, vUv - center * aberration).b;
+
+            float luminance = dot(color, vec3(0.299, 0.587, 0.114));
+            vec3 shadowTint = vec3(0.88, 1.01, 1.09);
+            vec3 highlightTint = vec3(1.08, 1.01, 0.9);
+            color *= mix(shadowTint, highlightTint, smoothstep(0.18, 0.72, luminance));
+
+            float vignette = 1.0 - smoothstep(0.28, 0.76, length(center * vec2(1.04, 0.9))) * 0.24;
+            color *= vignette;
+
+            float grain = hash(vUv * uResolution + uTime * 17.0) - 0.5;
+            color += grain * 0.012;
+            gl_FragColor = vec4(color, 1.0);
+        }
+    `,
+};
+
+export function updatePostProcessing(elapsed) {
+    if (gradePass) gradePass.material.uniforms.uTime.value = elapsed;
+    if (bokehPass) {
+        bokehPass.uniforms.focus.value = 44 + Math.sin(elapsed * 0.22) * 0.9;
+    }
+}
+
+export function setBloomEnergy(energy) {
+    if (!bloomPassRef) return;
+    bloomPassRef.strength = 0.66 + energy * 0.24;
 }
 
 function onResize() {
@@ -122,4 +204,10 @@ function onResize() {
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
     composer.setSize(window.innerWidth, window.innerHeight);
+    if (gradePass) {
+        gradePass.material.uniforms.uResolution.value.set(
+            window.innerWidth,
+            window.innerHeight
+        );
+    }
 }
