@@ -2,7 +2,15 @@
  * 入口：先让 3D 场景运行，再加载照片和按需启用手势。
  */
 import { CONFIG, STATE, applyQuality } from './config.js';
-import { initScene, composer, controls, mainGroup, clock } from './scene.js';
+import {
+    initScene,
+    composer,
+    controls,
+    mainGroup,
+    clock,
+    updatePostProcessing,
+    setBloomEnergy,
+} from './scene.js';
 import { createTree, createDust, updateStar, updateTreeStructure } from './tree.js';
 import { createSnow, updateSnow } from './snow.js';
 import { initPhotos, loadInitialPhotos } from './photos.js';
@@ -11,7 +19,7 @@ import { initGalaxy, updateGalaxy } from './galaxy.js';
 import { initDecorations, updateDecorations } from './decorations.js';
 import { toggleGestures } from './gestures.js';
 import { initUI, hideLoader, setGestureToggleHandler } from './ui.js';
-import { initMusic } from './music.js';
+import { initMusic, getAudioEnergy } from './music.js';
 import { initDemo, isDemoMode, updateDemo } from './demo.js';
 
 function boot() {
@@ -51,15 +59,18 @@ function animate() {
     requestAnimationFrame(animate);
 
     const delta = Math.min(clock.getDelta(), 0.1);
+    const audioEnergy = getAudioEnergy();
     updateDemo(delta, pickRandomPhoto);
     updateRotation(delta);
-    updateGalaxy(delta, clock.elapsedTime);
+    updateGalaxy(delta, clock.elapsedTime, audioEnergy);
     updateTreeStructure(delta, STATE.mode);
-    updateDecorations(delta, STATE.mode);
+    updateDecorations(delta, STATE.mode, audioEnergy);
     mainGroup.updateMatrixWorld(true);
     updateParticles(delta, STATE.mode, STATE.focusTarget);
     updateSnow(delta);
-    updateStar();
+    updateStar(audioEnergy);
+    updatePostProcessing(clock.elapsedTime);
+    setBloomEnergy(audioEnergy);
     controls.update();
     composer.render();
 }
