@@ -1207,11 +1207,12 @@ input[type="file"] {
 
 .letter-actions {
     display: grid;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: 1.35fr 0.9fr 0.75fr;
     gap: 8px;
 }
 
 .letter-primary,
+.letter-story,
 .letter-secondary,
 .letter-close {
     border: 1px solid rgba(116, 84, 37, 0.3);
@@ -1237,6 +1238,15 @@ input[type="file"] {
     font-size: 9px;
 }
 
+.letter-story {
+    min-height: 42px;
+    padding: 0 12px;
+    color: #6f562c;
+    background: rgba(231, 197, 119, 0.12);
+    font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    font-size: 9px;
+}
+
 .letter-primary:hover {
     background: #24563f;
 }
@@ -1244,6 +1254,11 @@ input[type="file"] {
 .letter-secondary:hover {
     color: #2c2110;
     background: rgba(68, 51, 27, 0.08);
+}
+
+.letter-story:hover {
+    color: #3b2a11;
+    background: rgba(231, 197, 119, 0.24);
 }
 
 .letter-close {
@@ -1795,6 +1810,10 @@ body.letter-open #ui-layer {
     }
 
     .letter-secondary {
+        min-height: 36px;
+    }
+
+    .letter-story {
         min-height: 36px;
     }
 }
