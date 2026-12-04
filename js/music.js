@@ -35,6 +35,9 @@ let arrangementStep = 0;
 let playing = false;
 let volume = 0.42;
 let audioUrl = null;
+let analyser = null;
+let analyserData = null;
+let mediaSource = null;
 
 let titleEl = null;
 let descriptionEl = null;
@@ -157,6 +160,10 @@ function ensureAudioContext() {
     context = new AudioContextClass();
     masterGain = context.createGain();
     masterGain.gain.value = volume;
+    analyser = context.createAnalyser();
+    analyser.fftSize = 64;
+    analyser.smoothingTimeConstant = 0.82;
+    analyserData = new Uint8Array(analyser.frequencyBinCount);
 
     const compressor = context.createDynamicsCompressor();
     compressor.threshold.value = -18;
@@ -194,7 +201,8 @@ function ensureAudioContext() {
     padBus.connect(compressor);
     padBus.connect(reverb);
     compressor.connect(masterGain);
-    masterGain.connect(context.destination);
+    masterGain.connect(analyser);
+    analyser.connect(context.destination);
 }
 
 function scheduleAhead() {
@@ -300,6 +308,13 @@ async function handleAudioFile(event) {
         return;
     }
 
+    ensureAudioContext();
+    await context.resume();
+    if (!mediaSource) {
+        mediaSource = context.createMediaElementSource(audioEl);
+        mediaSource.connect(analyser);
+    }
+
     if (audioUrl) URL.revokeObjectURL(audioUrl);
     audioUrl = URL.createObjectURL(file);
     audioEl.src = audioUrl;
@@ -361,4 +376,14 @@ function setPlayingUI(isPlaying) {
 function setTrackCopy(title, description) {
     if (titleEl) titleEl.textContent = title;
     if (descriptionEl) descriptionEl.textContent = description;
+}
+
+export function getAudioEnergy() {
+    if (!analyser || !analyserData || !playing) return 0.08;
+    analyser.getByteFrequencyData(analyserData);
+    let sum = 0;
+    const start = 1;
+    const end = Math.min(12, analyserData.length);
+    for (let i = start; i < end; i++) sum += analyserData[i];
+    return Math.min(1, sum / ((end - start) * 255));
 }
