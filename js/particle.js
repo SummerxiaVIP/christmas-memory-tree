@@ -129,6 +129,9 @@ export class Particle {
             if (this.type === 'PHOTO') {
                 // 照片始终朝向镜头，旋转整棵树时也不会退化成一条细线。
                 this.mesh.lookAt(camera.position);
+                this.mesh.rotateZ(
+                    Math.sin(clock.elapsedTime * 0.48 + this.phase) * 0.024
+                );
             } else {
                 const k = damp(1.0, dt);
                 this.mesh.rotation.x = THREE.MathUtils.lerp(this.mesh.rotation.x, 0, k);
@@ -140,6 +143,16 @@ export class Particle {
         if (isFocused) this.mesh.lookAt(camera.position);
 
         this.mesh.scale.lerp(_tmpScale.setScalar(this.targetScale(mode, isFocused)), damp(4, dt));
+
+        const focusGlow = this.mesh.userData.focusGlow;
+        if (focusGlow) {
+            const targetGlow = isFocused ? 0.78 : mode === 'SCATTER' ? 0.11 : 0.025;
+            focusGlow.material.opacity +=
+                (targetGlow - focusGlow.material.opacity) * damp(5, dt);
+            const base = this.mesh.userData.glowBase;
+            const factor = isFocused ? 0.23 : 1;
+            focusGlow.scale.set(base.x * factor, base.y * factor, 1);
+        }
 
         if (this.instanced) {
             this.mesh.updateMatrix();
