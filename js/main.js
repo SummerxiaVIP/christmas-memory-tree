@@ -3,11 +3,12 @@
  */
 import { CONFIG, STATE, applyQuality } from './config.js';
 import { initScene, composer, controls, mainGroup, clock } from './scene.js';
-import { createTree, createDust, updateStar } from './tree.js';
+import { createTree, createDust, updateStar, updateTreeStructure } from './tree.js';
 import { createSnow, updateSnow } from './snow.js';
 import { initPhotos, loadInitialPhotos } from './photos.js';
 import { updateParticles, particleSystem } from './particle.js';
 import { initGalaxy, updateGalaxy } from './galaxy.js';
+import { initDecorations, updateDecorations } from './decorations.js';
 import { toggleGestures } from './gestures.js';
 import { initUI, hideLoader, setGestureToggleHandler } from './ui.js';
 import { initMusic } from './music.js';
@@ -21,8 +22,10 @@ function boot() {
 
     initDemo(pickRandomPhoto);
     initScene();
+    mainGroup.position.y = 2.1;
     initGalaxy();
     createTree();
+    initDecorations();
     createDust();
     createSnow();
     initPhotos();
@@ -51,6 +54,8 @@ function animate() {
     updateDemo(delta, pickRandomPhoto);
     updateRotation(delta);
     updateGalaxy(delta, clock.elapsedTime);
+    updateTreeStructure(delta, STATE.mode);
+    updateDecorations(delta, STATE.mode);
     mainGroup.updateMatrixWorld(true);
     updateParticles(delta, STATE.mode, STATE.focusTarget);
     updateSnow(delta);
