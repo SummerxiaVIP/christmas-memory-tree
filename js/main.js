@@ -7,8 +7,10 @@ import { createTree, createDust, updateStar } from './tree.js';
 import { createSnow, updateSnow } from './snow.js';
 import { initPhotos, loadInitialPhotos } from './photos.js';
 import { updateParticles, particleSystem } from './particle.js';
+import { initGalaxy, updateGalaxy } from './galaxy.js';
 import { toggleGestures } from './gestures.js';
 import { initUI, hideLoader, setGestureToggleHandler } from './ui.js';
+import { initMusic } from './music.js';
 import { initDemo, isDemoMode, updateDemo } from './demo.js';
 
 function boot() {
@@ -19,11 +21,13 @@ function boot() {
 
     initDemo(pickRandomPhoto);
     initScene();
+    initGalaxy();
     createTree();
     createDust();
     createSnow();
     initPhotos();
     initUI();
+    initMusic();
     setGestureToggleHandler(toggleGestures);
 
     animate();
@@ -46,6 +50,7 @@ function animate() {
     const delta = Math.min(clock.getDelta(), 0.1);
     updateDemo(delta, pickRandomPhoto);
     updateRotation(delta);
+    updateGalaxy(delta, clock.elapsedTime);
     mainGroup.updateMatrixWorld(true);
     updateParticles(delta, STATE.mode, STATE.focusTarget);
     updateSnow(delta);
