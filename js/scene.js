@@ -42,7 +42,7 @@ export function initScene() {
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, CONFIG.render.pixelRatio));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.18;
+    renderer.toneMappingExposure = 1.4;
     container.appendChild(renderer.domElement);
 
     mainGroup = new THREE.Group();
@@ -63,9 +63,9 @@ function setupEnvironment() {
 }
 
 function setupLights() {
-    scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+    scene.add(new THREE.AmbientLight(0xffffff, 0.76));
 
-    const innerLight = new THREE.PointLight(0xffaa00, 2, 20);
+    const innerLight = new THREE.PointLight(0xffaa00, 3.4, 22);
     innerLight.position.set(0, 5, 0);
     mainGroup.add(innerLight);
 
