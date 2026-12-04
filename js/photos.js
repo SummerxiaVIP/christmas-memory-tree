@@ -27,6 +27,7 @@ const FRAME_UNIT_GEO = new THREE.BoxGeometry(1, 1, 0.04);
 
 let layoutQueued = false;
 let userPhotoCount = 0;
+let photoGlowTexture = null;
 
 export function initPhotos() {
     mainGroup.add(photoMeshGroup);
@@ -136,7 +137,38 @@ export function addPhotoToScene(texture, { placeholder = false } = {}) {
     );
     caption.position.set(0, -frameHeight / 2 + 0.09, 0.035);
 
-    group.add(goldRim, paperFrame, photo, caption);
+    const hanger = new THREE.Mesh(
+        new THREE.TorusGeometry(0.075, 0.014, 6, 16),
+        FRAME_OUTER_MAT
+    );
+    hanger.position.set(0, frameHeight / 2 + 0.08, 0.01);
+
+    const clip = new THREE.Mesh(
+        new THREE.BoxGeometry(Math.min(0.3, photoWidth * 0.35), 0.035, 0.045),
+        FRAME_OUTER_MAT
+    );
+    clip.position.set(0, frameHeight / 2 - 0.015, 0.045);
+
+    if (!photoGlowTexture) photoGlowTexture = createPhotoGlowTexture();
+    const glow = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+            map: photoGlowTexture,
+            color: 0xffe2a2,
+            transparent: true,
+            opacity: 0,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            depthTest: false,
+        })
+    );
+    const glowWidth = frameWidth * 1.8;
+    const glowHeight = frameHeight * 1.75;
+    glow.scale.set(glowWidth, glowHeight, 1);
+    glow.position.z = -0.09;
+    group.userData.focusGlow = glow;
+    group.userData.glowBase = new THREE.Vector2(glowWidth, glowHeight);
+
+    group.add(glow, goldRim, paperFrame, photo, caption, hanger, clip);
     group.scale.setScalar(0.82);
 
     photoMeshGroup.add(group);
@@ -284,4 +316,20 @@ function dispatchPhotoCount() {
     window.dispatchEvent(
         new CustomEvent('tree:photo-count', { detail: { count: userPhotoCount } })
     );
+}
+
+function createPhotoGlowTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const context = canvas.getContext('2d');
+    const gradient = context.createRadialGradient(64, 64, 8, 64, 64, 64);
+    gradient.addColorStop(0, 'rgba(255,242,196,0.9)');
+    gradient.addColorStop(0.38, 'rgba(255,214,125,0.34)');
+    gradient.addColorStop(1, 'rgba(255,214,125,0)');
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, 128, 128);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
 }
