@@ -8,6 +8,7 @@ import { scene, camera } from './scene.js';
 
 let skyDome = null;
 let starField = null;
+let twinkleField = null;
 let galaxyGroup = null;
 let galaxyDust = null;
 let nebulas = [];
@@ -36,6 +37,9 @@ export function initGalaxy() {
 
     starField = createStarField(Math.round(3600 * scale));
     scene.add(starField);
+
+    twinkleField = createTwinkleField(Math.round(920 * scale));
+    scene.add(twinkleField);
 
     galaxyGroup = new THREE.Group();
     galaxyGroup.position.set(-8, 13, -34);
@@ -73,6 +77,12 @@ export function updateGalaxy(delta, elapsed) {
         starField.rotation.y += delta * 0.006;
         starField.rotation.x = pointerY * 0.012;
         starField.position.x = pointerX * 0.7;
+    }
+
+    if (twinkleField) {
+        twinkleField.material.uniforms.uTime.value = elapsed;
+        twinkleField.rotation.y += delta * 0.0035;
+        twinkleField.rotation.x = pointerY * 0.018;
     }
 
     if (galaxyGroup) {
@@ -163,7 +173,7 @@ function createSkyDome() {
                 float band = 1.0 - smoothstep(0.04, 0.34, abs(dir.y + dir.x * 0.16 - 0.16));
                 float cloud = smoothstep(0.48, 0.82, cloudNoise) * band;
                 vec3 nebulaColor = mix(uNebulaA, uNebulaB, cloudNoise);
-                color += nebulaColor * cloud * 0.22;
+                color += nebulaColor * cloud * 0.32;
 
                 float vignette = smoothstep(0.0, 0.88, length(dir.xy));
                 color *= 1.0 - vignette * 0.13;
@@ -204,14 +214,96 @@ function createStarField(count) {
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
     const material = new THREE.PointsMaterial({
-        size: 0.8,
+        size: 1.02,
         map: glowTexture,
         vertexColors: true,
         transparent: true,
-        opacity: 0.82,
+        opacity: 0.9,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
         sizeAttenuation: true,
+        fog: false,
+    });
+
+    const points = new THREE.Points(geometry, material);
+    points.frustumCulled = false;
+    return points;
+}
+
+function createTwinkleField(count) {
+    const geometry = new THREE.BufferGeometry();
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const sizes = new Float32Array(count);
+    const phases = new Float32Array(count);
+    const color = new THREE.Color();
+
+    for (let i = 0; i < count; i++) {
+        const radius = 58 + Math.random() * 138;
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
+        positions[i * 3 + 1] = radius * Math.cos(phi);
+        positions[i * 3 + 2] = radius * Math.sin(phi) * Math.sin(theta);
+
+        const palette = Math.random();
+        if (palette < 0.42) color.setHSL(0.12, 0.72, 0.76);
+        else if (palette < 0.74) color.setHSL(0.54, 0.65, 0.8);
+        else color.setHSL(0.75, 0.5, 0.78);
+        colors[i * 3] = color.r;
+        colors[i * 3 + 1] = color.g;
+        colors[i * 3 + 2] = color.b;
+
+        sizes[i] = 1.2 + Math.random() * 3.4;
+        phases[i] = Math.random() * Math.PI * 2;
+    }
+
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
+    geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    geometry.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+
+    const material = new THREE.ShaderMaterial({
+        uniforms: {
+            uTime: { value: 0 },
+            uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+        },
+        vertexShader: `
+            uniform float uTime;
+            uniform float uPixelRatio;
+            attribute vec3 aColor;
+            attribute float aSize;
+            attribute float aPhase;
+            varying vec3 vColor;
+            varying float vTwinkle;
+            void main() {
+                vColor = aColor;
+                float pulse = 0.58 + 0.42 * sin(uTime * 1.7 + aPhase);
+                vTwinkle = pulse;
+                vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+                gl_PointSize = aSize * uPixelRatio * (0.7 + pulse * 0.75);
+                gl_Position = projectionMatrix * mvPosition;
+            }
+        `,
+        fragmentShader: `
+            varying vec3 vColor;
+            varying float vTwinkle;
+            void main() {
+                vec2 p = gl_PointCoord - vec2(0.5);
+                float radius = length(p);
+                if (radius > 0.5) discard;
+                float glow = smoothstep(0.5, 0.02, radius);
+                float cross = max(
+                    smoothstep(0.05, 0.0, abs(p.x)) * smoothstep(0.42, 0.0, abs(p.y)),
+                    smoothstep(0.05, 0.0, abs(p.y)) * smoothstep(0.42, 0.0, abs(p.x))
+                );
+                float alpha = glow * (0.55 + vTwinkle * 0.45) + cross * 0.55;
+                gl_FragColor = vec4(vColor * (1.25 + vTwinkle * 0.55), alpha);
+            }
+        `,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
         fog: false,
     });
 
@@ -257,11 +349,11 @@ function createGalaxySpiral(count) {
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
     const material = new THREE.PointsMaterial({
-        size: 0.52,
+        size: 0.68,
         map: glowTexture,
         vertexColors: true,
         transparent: true,
-        opacity: 0.7,
+        opacity: 0.82,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
         sizeAttenuation: true,
@@ -286,7 +378,7 @@ function createNebulas(count, scale) {
             map: textures[index % textures.length],
             color: [0x79ccea, 0xb38bd9, 0x73e4ca][index % 3],
             transparent: true,
-            opacity: 0.12 + (index % 3) * 0.025,
+            opacity: 0.18 + (index % 3) * 0.032,
             blending: THREE.AdditiveBlending,
             depthWrite: false,
             depthTest: true,
