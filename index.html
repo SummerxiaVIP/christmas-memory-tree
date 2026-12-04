@@ -7,8 +7,8 @@
     <meta name="description" content="一棵可以放入你的照片，并通过手势聚合与散开的 3D 粒子圣诞树。">
     <meta name="theme-color" content="#03110d">
     <meta property="og:type" content="website">
-    <meta property="og:title" content="与你，共此圣诞 · 手势照片树">
-    <meta property="og:description" content="进入银河中的 3D 圣诞树，放入照片、用手势合拢与散开。">
+    <meta property="og:title" content="与你，共此圣诞 · 冬日来信">
+    <meta property="og:description" content="银河、星光、圣诞老人与驯鹿，把照片挂进 3D 圣诞树。">
     <meta property="og:url" content="https://summerxiavip.github.io/christmas-memory-tree/">
     <meta property="og:image" content="https://summerxiavip.github.io/christmas-memory-tree/preview.png">
     <link rel="stylesheet" href="css/style.css">
@@ -52,8 +52,8 @@
                     <span>加入照片</span>
                 </button>
                 <button class="action-button" id="save-btn" type="button">
-                    <span class="button-icon">↗</span>
-                    <span>保存画面</span>
+                    <span class="button-icon">✉</span>
+                    <span>打卡寄信</span>
                 </button>
                 <button class="icon-button" id="help-btn" type="button" aria-label="查看操作说明">?</button>
                 <input type="file" id="file-input" multiple accept="image/*">
@@ -177,6 +177,35 @@
         <audio id="music-audio" loop preload="metadata"></audio>
     </section>
 
+    <div id="letter-modal" hidden>
+        <div class="envelope-shell" role="dialog" aria-modal="true" aria-labelledby="letter-title">
+            <button class="letter-close" id="letter-close" type="button" aria-label="关闭冬日来信">×</button>
+            <div class="envelope-back" aria-hidden="true"></div>
+            <article class="letter-paper">
+                <div class="letter-head">
+                    <p class="letter-kicker">WINTER LETTER · 2026</p>
+                    <span class="letter-stamp" aria-hidden="true">
+                        <strong>圣诞</strong>
+                        <small>HOLIDAY</small>
+                    </span>
+                </div>
+                <h2 id="letter-title">冬日来信</h2>
+                <p class="letter-blessing">圣诞快乐</p>
+                <div class="letter-photo">
+                    <img id="letter-image" alt="冬日来信打卡照片">
+                </div>
+                <p class="letter-status-text" id="letter-status-text"></p>
+                <p class="letter-signoff">愿所有惦念，都有回音。</p>
+                <div class="letter-actions">
+                    <button class="letter-primary" id="letter-download" type="button">保存这封来信</button>
+                    <button class="letter-secondary" id="letter-raw-download" type="button">保存原图</button>
+                </div>
+            </article>
+            <div class="envelope-front" aria-hidden="true"></div>
+            <div class="envelope-seal" aria-hidden="true">✦</div>
+        </div>
+    </div>
+
     <div id="drop-zone" aria-hidden="true">
         <div class="drop-card">
             <div class="drop-icon">＋</div>
@@ -225,7 +254,7 @@
 
     <script
         type="module"
-        src="https://fastly.jsdelivr.net/gh/SummerxiaVIP/christmas-memory-tree@55405486bf2edcf987023ed0d6051a9cfcaaf35d/js/main.js"
+        src="https://fastly.jsdelivr.net/gh/SummerxiaVIP/christmas-memory-tree@d671c61af6854abfb55e53fd9d355b1469b5bac6/js/main.js"
     ></script>
 </body>
 </html>
