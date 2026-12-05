@@ -12,26 +12,31 @@ import { setGestureUI, setStatus, setDebug, setHandPosition, setMode } from './u
 
 const IS_LOCAL_RUNTIME = ['localhost', '127.0.0.1', '::1'].includes(location.hostname);
 const LOCAL_WASM_PATH = './vendor/mediapipe/wasm';
+const GCORE_WASM_PATH =
+    'https://gcore.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm';
 const FASTLY_WASM_PATH =
     'https://fastly.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm';
 const CDN_WASM_PATH =
     'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm';
 const LOCAL_MODEL_PATH = './models/hand_landmarker.task';
+const GCORE_MODEL_PATH =
+    'https://gcore.jsdelivr.net/gh/SummerxiaVIP/christmas-memory-tree@gh-pages/models/hand_landmarker.task';
 const FASTLY_MODEL_PATH =
     'https://fastly.jsdelivr.net/gh/SummerxiaVIP/christmas-memory-tree@gh-pages/models/hand_landmarker.task';
 const CDN_MODEL_PATH =
     'https://cdn.jsdelivr.net/gh/SummerxiaVIP/christmas-memory-tree@gh-pages/models/hand_landmarker.task';
 
-// 线上入口先走标准 jsDelivr。Fastly 节点偶尔会保持连接但下载极慢，
-// 此时 MediaPipe 不会报错，也就无法自动进入备用源。
+// 线上入口优先使用实测更快的 Gcore 节点。Fastly 节点偶尔会保持连接但
+// 下载极慢，此时 MediaPipe 不会报错，也就无法自动进入备用源。
 const WASM_PATHS = IS_LOCAL_RUNTIME
-    ? [LOCAL_WASM_PATH, CDN_WASM_PATH, FASTLY_WASM_PATH]
-    : [CDN_WASM_PATH, FASTLY_WASM_PATH, LOCAL_WASM_PATH];
+    ? [LOCAL_WASM_PATH, GCORE_WASM_PATH, CDN_WASM_PATH, FASTLY_WASM_PATH]
+    : [GCORE_WASM_PATH, CDN_WASM_PATH, FASTLY_WASM_PATH, LOCAL_WASM_PATH];
 const MODEL_PATHS = IS_LOCAL_RUNTIME
-    ? [LOCAL_MODEL_PATH, CDN_MODEL_PATH, FASTLY_MODEL_PATH]
-    : [CDN_MODEL_PATH, FASTLY_MODEL_PATH, LOCAL_MODEL_PATH];
+    ? [LOCAL_MODEL_PATH, GCORE_MODEL_PATH, CDN_MODEL_PATH, FASTLY_MODEL_PATH]
+    : [GCORE_MODEL_PATH, CDN_MODEL_PATH, FASTLY_MODEL_PATH, LOCAL_MODEL_PATH];
 const STABLE_FRAMES = 5;
 const MAX_ERRORS = 24;
+const MODEL_FETCH_TIMEOUT_MS = 15000;
 
 const HAND_CONNECTIONS = [
     [0, 1], [1, 2], [2, 3], [3, 4],
@@ -43,6 +48,7 @@ const HAND_CONNECTIONS = [
 ];
 
 let handLandmarker = null;
+let landmarkerPromise = null;
 let video = null;
 let canvas = null;
 let context = null;
@@ -62,6 +68,22 @@ let modeBeforePinch = null;
 
 export function isGestureActive() {
     return active;
+}
+
+/**
+ * 页面空闲时提前加载 WASM 和模型，避免用户点击后才开始下载约 16 MB 资源。
+ * 返回同一个 Promise，开始手势时可以直接复用，不会重复下载。
+ */
+export function warmUpGestures() {
+    if (handLandmarker) return Promise.resolve(handLandmarker);
+    if (!landmarkerPromise) {
+        landmarkerPromise = createLandmarker().catch((error) => {
+            landmarkerPromise = null;
+            console.warn('[tree] 手势组件预加载失败，点击时重试', error);
+            throw error;
+        });
+    }
+    return landmarkerPromise;
 }
 
 export async function toggleGestures() {
@@ -145,48 +167,76 @@ export function stopGestures() {
 }
 
 async function ensureLandmarker() {
-    if (handLandmarker) return;
+    if (handLandmarker) return handLandmarker;
+    return warmUpGestures();
+}
 
-    let vision = null;
+async function createLandmarker() {
+    // WASM 初始化与模型下载彼此独立，并行启动可显著缩短首次等待。
+    const [vision, modelBuffer] = await Promise.all([
+        loadVisionFileset(),
+        loadModelBuffer(),
+    ]);
+
+    const options = {
+        baseOptions: {
+            modelAssetBuffer: modelBuffer.slice(),
+            delegate: 'GPU',
+        },
+        runningMode: 'VIDEO',
+        numHands: 1,
+        minHandDetectionConfidence: 0.55,
+        minHandPresenceConfidence: 0.5,
+        minTrackingConfidence: 0.5,
+    };
+
+    try {
+        handLandmarker = await HandLandmarker.createFromOptions(vision, options);
+    } catch (gpuError) {
+        console.warn('[tree] GPU 手势模型初始化失败，尝试 CPU', gpuError);
+        options.baseOptions.delegate = 'CPU';
+        options.baseOptions.modelAssetBuffer = modelBuffer.slice();
+        handLandmarker = await HandLandmarker.createFromOptions(vision, options);
+    }
+    return handLandmarker;
+}
+
+async function loadVisionFileset() {
     let visionError = null;
     for (const wasmPath of WASM_PATHS) {
         try {
-            vision = await FilesetResolver.forVisionTasks(wasmPath);
-            break;
+            return await FilesetResolver.forVisionTasks(wasmPath);
         } catch (error) {
             visionError = error;
             console.warn('[tree] 手势 WASM 加载失败，尝试备用源', wasmPath, error);
         }
     }
-    if (!vision) throw visionError || new Error('手势 WASM 加载失败');
+    throw visionError || new Error('手势 WASM 加载失败');
+}
 
+async function loadModelBuffer() {
     let modelError = null;
     for (const modelPath of MODEL_PATHS) {
-        const options = {
-            baseOptions: {
-                modelAssetPath: modelPath,
-                delegate: 'GPU',
-            },
-            runningMode: 'VIDEO',
-            numHands: 1,
-            minHandDetectionConfidence: 0.55,
-            minHandPresenceConfidence: 0.5,
-            minTrackingConfidence: 0.5,
-        };
-
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), MODEL_FETCH_TIMEOUT_MS);
         try {
-            handLandmarker = await HandLandmarker.createFromOptions(vision, options);
-            return;
-        } catch (gpuError) {
-            console.warn('[tree] GPU 手势模型初始化失败，尝试 CPU', gpuError);
-            try {
-                options.baseOptions.delegate = 'CPU';
-                handLandmarker = await HandLandmarker.createFromOptions(vision, options);
-                return;
-            } catch (cpuError) {
-                modelError = cpuError;
-                console.warn('[tree] 手势模型源失败，尝试备用源', modelPath, cpuError);
+            const response = await fetch(modelPath, {
+                cache: 'force-cache',
+                signal: controller.signal,
+            });
+            if (!response.ok) {
+                throw new Error(`手势模型下载失败：HTTP ${response.status}`);
             }
+            const buffer = new Uint8Array(await response.arrayBuffer());
+            if (buffer.byteLength < 1_000_000) {
+                throw new Error('手势模型文件不完整');
+            }
+            return buffer;
+        } catch (error) {
+            modelError = error;
+            console.warn('[tree] 手势模型下载失败，尝试备用源', modelPath, error);
+        } finally {
+            clearTimeout(timer);
         }
     }
     throw modelError || new Error('手势模型加载失败');
