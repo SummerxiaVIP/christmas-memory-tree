@@ -7,6 +7,29 @@
     <meta name="description" content="一棵可以放入你的照片，并通过手势聚合与散开的 3D 粒子圣诞树。">
     <meta name="theme-color" content="#03110d">
     <link rel="stylesheet" href="css/style.css">
+    <link
+        rel="preload"
+        href="https://gcore.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm/vision_wasm_internal.js"
+        as="fetch"
+        crossorigin="anonymous"
+        fetchpriority="low"
+    >
+    <link
+        rel="preload"
+        href="https://gcore.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm/vision_wasm_internal.wasm"
+        as="fetch"
+        type="application/wasm"
+        crossorigin="anonymous"
+        fetchpriority="low"
+    >
+    <link
+        rel="preload"
+        href="https://gcore.jsdelivr.net/gh/SummerxiaVIP/christmas-memory-tree@gh-pages/models/hand_landmarker.task"
+        as="fetch"
+        type="application/octet-stream"
+        crossorigin="anonymous"
+        fetchpriority="low"
+    >
     <script type="importmap">
     {
         "imports": {
@@ -274,6 +297,6 @@
 
     <div id="toast-region" class="toast-region" aria-live="polite"></div>
 
-    <script type="module" src="js/main.js"></script>
+    <script type="module" src="js/main.js?v=gesture-warmup-20261205"></script>
 </body>
 </html>
