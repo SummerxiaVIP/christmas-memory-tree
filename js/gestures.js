@@ -11,26 +11,25 @@ import { camera } from './scene.js';
 import { setGestureUI, setStatus, setDebug, setHandPosition, setMode } from './ui.js';
 
 const IS_LOCAL_RUNTIME = ['localhost', '127.0.0.1', '::1'].includes(location.hostname);
+const LOCAL_WASM_PATH = './vendor/mediapipe/wasm';
+const FASTLY_WASM_PATH =
+    'https://fastly.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm';
+const CDN_WASM_PATH =
+    'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm';
+const LOCAL_MODEL_PATH = './models/hand_landmarker.task';
+const FASTLY_MODEL_PATH =
+    'https://fastly.jsdelivr.net/gh/SummerxiaVIP/christmas-memory-tree@gh-pages/models/hand_landmarker.task';
+const CDN_MODEL_PATH =
+    'https://cdn.jsdelivr.net/gh/SummerxiaVIP/christmas-memory-tree@gh-pages/models/hand_landmarker.task';
+
+// 线上入口先走标准 jsDelivr。Fastly 节点偶尔会保持连接但下载极慢，
+// 此时 MediaPipe 不会报错，也就无法自动进入备用源。
 const WASM_PATHS = IS_LOCAL_RUNTIME
-    ? [
-          './vendor/mediapipe/wasm',
-          'https://fastly.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm',
-          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm',
-      ]
-    : [
-          'https://fastly.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm',
-          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm',
-      ];
+    ? [LOCAL_WASM_PATH, CDN_WASM_PATH, FASTLY_WASM_PATH]
+    : [CDN_WASM_PATH, FASTLY_WASM_PATH, LOCAL_WASM_PATH];
 const MODEL_PATHS = IS_LOCAL_RUNTIME
-    ? [
-          './models/hand_landmarker.task',
-          'https://fastly.jsdelivr.net/gh/SummerxiaVIP/christmas-memory-tree@gh-pages/models/hand_landmarker.task',
-          'https://cdn.jsdelivr.net/gh/SummerxiaVIP/christmas-memory-tree@gh-pages/models/hand_landmarker.task',
-      ]
-    : [
-          'https://fastly.jsdelivr.net/gh/SummerxiaVIP/christmas-memory-tree@gh-pages/models/hand_landmarker.task',
-          'https://cdn.jsdelivr.net/gh/SummerxiaVIP/christmas-memory-tree@gh-pages/models/hand_landmarker.task',
-      ];
+    ? [LOCAL_MODEL_PATH, CDN_MODEL_PATH, FASTLY_MODEL_PATH]
+    : [CDN_MODEL_PATH, FASTLY_MODEL_PATH, LOCAL_MODEL_PATH];
 const STABLE_FRAMES = 5;
 const MAX_ERRORS = 24;
 
