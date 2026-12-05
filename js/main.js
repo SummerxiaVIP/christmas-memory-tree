@@ -17,7 +17,7 @@ import { initPhotos, loadInitialPhotos } from './photos.js';
 import { updateParticles, particleSystem } from './particle.js';
 import { initGalaxy, updateGalaxy } from './galaxy.js';
 import { initDecorations, updateDecorations } from './decorations.js';
-import { toggleGestures } from './gestures.js';
+import { toggleGestures, warmUpGestures } from './gestures.js?v=gesture-warmup-20261205';
 import { initUI, hideLoader, setGestureToggleHandler } from './ui.js';
 import { initMusic, getAudioEnergy } from './music.js';
 import { initDemo, isDemoMode, updateDemo } from './demo.js';
@@ -46,6 +46,18 @@ function boot() {
     loadInitialPhotos();
 
     if (isDemoMode()) return;
+
+    // 等人手空闲后再预加载手势组件，避免和首屏 3D 资源争抢带宽。
+    const scheduleWarmup = () => {
+        warmUpGestures().catch(() => {
+            // 预加载失败不打断页面；用户点击手势时仍会再次尝试。
+        });
+    };
+    if ('requestIdleCallback' in window) {
+        window.requestIdleCallback(scheduleWarmup, { timeout: 2500 });
+    } else {
+        setTimeout(scheduleWarmup, 1200);
+    }
 }
 
 function pickRandomPhoto() {
